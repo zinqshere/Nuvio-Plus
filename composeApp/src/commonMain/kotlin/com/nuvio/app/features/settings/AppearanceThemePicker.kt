@@ -63,8 +63,7 @@ internal fun AppearanceThemePicker(
     val customColors by ThemeSettingsRepository.customThemeColors.collectAsStateWithLifecycle()
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val profileId = profileState.activeProfile?.profileIndex
-    val gradientEnabled = memberAccess.tier != null
-    var showEditor by rememberSaveable(profileId, gradientEnabled) { mutableStateOf(false) }
+    var showEditor by rememberSaveable(profileId) { mutableStateOf(false) }
     val themes = availableAppThemes(memberAccess.entitlements)
     val themeSpacing = if (isTablet) NuvioTokens.Space.s16 else NuvioTokens.Space.s12
     BoxWithConstraints(
@@ -104,7 +103,7 @@ internal fun AppearanceThemePicker(
     if (showEditor) {
         CustomThemeEditor(
             initialColors = customColors,
-            allowGradient = gradientEnabled,
+            allowGradient = true,
             onSave = ThemeSettingsRepository::setCustomTheme,
             onDismiss = { showEditor = false },
         )
