@@ -19,16 +19,15 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.timeIntervalSince1970
+import platform.UserNotifications.UNNotificationAttachment
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNAuthorizationStatusAuthorized
 import platform.UserNotifications.UNAuthorizationStatusProvisional
-import platform.UserNotifications.UNMutableNotificationContent
-import platform.UserNotifications.UNNotificationAttachment
-import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNCalendarNotificationTrigger
-import platform.UserNotifications.UNTimeIntervalNotificationTrigger
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.posix.fclose
 import platform.posix.fopen
@@ -85,11 +84,7 @@ internal actual object EpisodeReleaseNotificationPlatform {
                 content = content,
                 trigger = trigger,
             )
-            center.addNotificationRequest(notificationRequest) { error ->
-                if (error != null) {
-                    println("[EpisodeReleaseNotifications] Failed to schedule ${request.requestId}: ${error.localizedDescription}")
-                }
-            }
+            center.addNotificationRequest(notificationRequest) { _ -> }
             scheduledIds += request.requestId
         }
 
@@ -106,24 +101,6 @@ internal actual object EpisodeReleaseNotificationPlatform {
                 .removePendingNotificationRequestsWithIdentifiers(identifiers)
         }
         NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey))
-    }
-
-    actual suspend fun showTestNotification(request: EpisodeReleaseNotificationRequest) {
-        val content = buildNotificationContent(request)
-        val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(
-            timeInterval = 1.0,
-            repeats = false,
-        )
-        val notificationRequest = UNNotificationRequest.requestWithIdentifier(
-            identifier = request.requestId,
-            content = content,
-            trigger = trigger,
-        )
-        UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(notificationRequest) { error ->
-            if (error != null) {
-                println("[EpisodeReleaseNotifications] Failed to schedule test notification: ${error.localizedDescription}")
-            }
-        }
     }
 
     private fun trackedScheduledIds(): List<String> =
