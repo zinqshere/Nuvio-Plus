@@ -276,8 +276,8 @@ jobs:
           path = Path("gradle.properties")
           lines = path.read_text(encoding="utf-8").splitlines()
           overrides = {
-              "org.gradle.jvmargs": "-Xmx6g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1536m",
-              "kotlin.daemon.jvmargs": "-Xmx2g -Dfile.encoding=UTF-8",
+              "org.gradle.jvmargs": "-Xmx4g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1536m",
+              "kotlin.daemon.jvmargs": "-Xmx6g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1024m",
               "kotlin.native.jvmArgs": "-Xmx2g -Dfile.encoding=UTF-8",
               "org.gradle.workers.max": "2",
               "org.gradle.parallel": "false",
