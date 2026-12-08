@@ -154,6 +154,7 @@ jobs:
     if: inputs.mode != 'dry-run'
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.tag }}
       RELEASE_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
@@ -265,8 +266,60 @@ jobs:
             fi
           done
 
+      - name: Tune Gradle memory for GitHub-hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("gradle.properties")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          overrides = {
+              "org.gradle.jvmargs": "-Xmx6g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1536m",
+              "kotlin.daemon.jvmargs": "-Xmx2g -Dfile.encoding=UTF-8",
+              "kotlin.native.jvmArgs": "-Xmx2g -Dfile.encoding=UTF-8",
+              "org.gradle.workers.max": "2",
+              "org.gradle.parallel": "false",
+          }
+          seen = set()
+          updated = []
+          for line in lines:
+              key, separator, _ = line.partition("=")
+              if separator and key in overrides:
+                  updated.append(f"{key}={overrides[key]}")
+                  seen.add(key)
+              else:
+                  updated.append(line)
+          for key, value in overrides.items():
+              if key not in seen:
+                  updated.append(f"{key}={value}")
+          path.write_text("\\n".join(updated) + "\\n", encoding="utf-8")
+          print("Applied CI-safe Gradle/Kotlin memory limits and worker settings.")
+          PY
+          grep -E '^(org.gradle.jvmargs|kotlin.daemon.jvmargs|kotlin.native.jvmArgs|org.gradle.workers.max|org.gradle.parallel)=' gradle.properties
+
       - name: Build full release APKs
-        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.app.versionName="${RELEASE_VERSION}" --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            while sleep 60; do
+              echo "::group::Android build resources $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+              free -h
+              if [[ -r /sys/fs/cgroup/memory.current ]]; then
+                printf 'cgroup memory.current: '
+                cat /sys/fs/cgroup/memory.current
+                printf 'cgroup memory.events:\\n'
+                cat /sys/fs/cgroup/memory.events
+              fi
+              ps -eo pid,ppid,rss,%mem,comm --sort=-rss | head -n 12
+              echo "::endgroup::"
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "${monitor_pid}" 2>/dev/null || true' EXIT
+          ./gradlew :androidApp:assembleFullRelease -Pnuvio.app.versionName="${RELEASE_VERSION}" --stacktrace
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v7
