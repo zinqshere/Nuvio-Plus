@@ -64,9 +64,8 @@ internal fun interface SimklHttpEngine {
 
 internal class SimklApiClient(
     private val engine: SimklHttpEngine,
-    private val accessToken: suspend () -> String?,
+    private val accessToken: () -> String?,
     private val onUnauthorized: () -> Unit,
-    private val refreshAccessToken: (suspend () -> String?)? = null,
     private val nowEpochMs: () -> Long = SimklPlatformClock::nowEpochMs,
     private val sleep: suspend (Long) -> Unit = { delayMs -> delay(delayMs) },
     private val retryJitterMs: () -> Long = { Random.nextLong(RETRY_JITTER_BOUND_MS + 1L) },
@@ -77,7 +76,7 @@ internal class SimklApiClient(
     private var nextPostAtEpochMs = 0L
 
     suspend fun execute(request: SimklApiRequest): SimklApiResponse = requestMutex.withLock {
-        var token = if (request.requiresAuthentication) {
+        val token = if (request.requiresAuthentication) {
             accessToken()?.takeIf(String::isNotBlank)
                 ?: throw SimklApiException(
                     status = 401,
@@ -95,8 +94,7 @@ internal class SimklApiClient(
             SimklRetryPolicy.NEVER -> 1
         }
         var syncWriteLockRetried = false
-        var reauthenticated = false
-        for (attempt in 0 until maxAttempts + 1) {
+        for (attempt in 0 until maxAttempts) {
             val response = try {
                 executeRateLimited(request.method) {
                     engine.execute(
@@ -112,7 +110,7 @@ internal class SimklApiClient(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                if (attempt >= maxAttempts - 1) {
+                if (attempt == maxAttempts - 1) {
                     throw SimklApiException(
                         status = null,
                         errorCode = "transport_failure",
@@ -130,11 +128,13 @@ internal class SimklApiClient(
                 attempt = attempt + 1,
             )
 
+            // Simkl names the per-user write lock RATE_LIMIT (the docs' 400) while the per-second
+            // burst is lowercase, so one case-insensitive compare covers both.
             if (
                 request.retryPolicy == SimklRetryPolicy.SYNC_WRITE &&
                 response.status == 400 &&
                 !syncWriteLockRetried &&
-                response.errorCode(json) == "rate_limit" &&
+                response.errorCode(json).equals("rate_limit", ignoreCase = true) &&
                 attempt < maxAttempts - 1
             ) {
                 syncWriteLockRetried = true
@@ -148,20 +148,16 @@ internal class SimklApiClient(
                     return@withLock response.toApiResponse(isSoftSuccess = true)
                 }
                 SimklResponseAction.REAUTHENTICATE -> {
-                    if (request.requiresAuthentication && !reauthenticated) {
-                        val refreshedToken = refreshAccessToken?.invoke()?.takeIf(String::isNotBlank)
-                        if (refreshedToken != null) {
-                            token = refreshedToken
-                            reauthenticated = true
-                            continue
-                        }
-                        onUnauthorized()
-                    }
+                    if (request.requiresAuthentication) onUnauthorized()
                     throw response.toApiException(json)
                 }
                 SimklResponseAction.FAIL -> throw response.toApiException(json)
                 SimklResponseAction.RETRY -> {
-                    if (attempt >= maxAttempts - 1) throw response.toApiException(json)
+                    // A 429 that names the daily allowance is not a burst that clears in a second:
+                    // retrying spends the attempts and hides the reset the user should see.
+                    if (attempt == maxAttempts - 1 || response.isDailyQuotaExceeded(json)) {
+                        throw response.toApiException(json)
+                    }
                     sleep(
                         retryDelayMs(
                             attempt = attempt,
@@ -254,7 +250,6 @@ internal object SimklApi {
             },
             accessToken = SimklAuthRepository::authorizedAccessToken,
             onUnauthorized = SimklAuthRepository::onUnauthorizedResponse,
-            refreshAccessToken = SimklAuthRepository::refreshAccessToken,
         )
     }
 }
@@ -317,6 +312,12 @@ private fun RawHttpResponse.toApiException(json: Json): SimklApiException {
 }
 
 private fun RawHttpResponse.errorCode(json: Json): String? = errorEnvelope(json)?.error
+
+/** The two 429 bodies that mean the daily quota is spent rather than a burst that clears at once. */
+private fun RawHttpResponse.isDailyQuotaExceeded(json: Json): Boolean =
+    status == 429 && errorCode(json) in DailyQuotaExceededErrorCodes
+
+private val DailyQuotaExceededErrorCodes = setOf("user_limit_exceeded", "app_limit_exceeded")
 
 private fun RawHttpResponse.errorEnvelope(json: Json): SimklErrorEnvelope? =
     body.takeIf(String::isNotBlank)?.let { payload ->
