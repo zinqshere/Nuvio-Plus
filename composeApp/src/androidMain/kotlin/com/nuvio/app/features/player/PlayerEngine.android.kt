@@ -95,6 +95,7 @@ import `is`.xyz.mpv.Utils
 import com.nuvio.tv.libass.media.widget.AssSubtitleSurfaceView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlin.math.cbrt
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -314,6 +315,7 @@ private fun ExoPlayerSurface(
     val audioDelayUs = remember { AtomicLong(0L) }
     // Read by the playback thread's audio sink; every rebuilt player picks up the current gain.
     val audioAmplificationDb = remember { AtomicInteger(AUDIO_AMPLIFICATION_MIN_DB) }
+    val volumeBoostFraction = remember { AtomicReference(1f) }
     val centerMixLevelDb = remember { AtomicInteger(0) }
     // Starts at the saved level so the first audio of the session already has it.
     val nightMode = remember { AtomicReference(playerSettings.nightMode) }
@@ -499,6 +501,7 @@ private fun ExoPlayerSurface(
             subtitleDelayUsProvider = { latestSubtitleDelayMs.value.toLong() * 1_000L },
             audioDelayUsProvider = audioDelayUs::get,
             audioAmplificationDbProvider = audioAmplificationDb::get,
+            volumeBoostFractionProvider = volumeBoostFraction::get,
             nightModeProvider = nightMode::get,
             audioDownmix = audioDownmix,
             preferAppAudioDecoder = bluetoothOutput,
@@ -752,11 +755,11 @@ private fun ExoPlayerSurface(
         Log.d(TAG, "$reason: preserving audio track index=${selection.index} id=${selection.id}")
     }
 
-    // Bridge the existing gesture volume (0–200%) into upstream's dB-based PCM gain.
-    // The system stream handles 0–100%; player-side gain is only applied above 100%.
+    // Keep the gesture volume boost (100%..200%) separate from upstream's dB amplification so
+    // player rebuilds never overwrite Audio Modal settings and gain stays continuous.
     DisposableEffect(exoPlayer) {
         val removeVolumeBoostListener = AndroidPlayerVolumeBoost.addListener { fraction ->
-            audioAmplificationDb.set(volumeBoostToDb(fraction))
+            volumeBoostFraction.set(fraction)
         }
         onDispose { removeVolumeBoostListener() }
     }
@@ -1817,7 +1820,7 @@ private fun LibmpvPlayerSurface(
             onDispose {}
         } else {
             val removeVolumeBoostListener = AndroidPlayerVolumeBoost.addListener { fraction ->
-                view.setAudioAmplificationDb(volumeBoostToDb(fraction))
+                view.setVolumeBoostFraction(fraction)
             }
             onDispose { removeVolumeBoostListener() }
         }
@@ -1992,12 +1995,14 @@ private fun LibmpvPlayerSurface(
     }
 }
 
-/** Maps the legacy gesture's 1x–2x range to upstream's 0–10 dB amplification API. */
-private fun volumeBoostToDb(fraction: Float): Int {
-    val linearGain = fraction.coerceIn(1f, 2f)
-    return (20.0 * kotlin.math.log10(linearGain.toDouble()))
-        .roundToInt()
-        .coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
+/**
+ * Converts a linear amplitude multiplier to libmpv's `volume` property percentage.
+ * mpv applies `gain = (volume / 100)^3` (see player/audio.c), so take the cube root to match
+ * the requested linear gain accurately (e.g. 2.0x -> ~125.99%, not 200%).
+ */
+internal fun linearGainToMpvVolume(linearGain: Double): Double {
+    val safeGain = if (linearGain.isFinite() && linearGain > 0.0) linearGain else 1.0
+    return (100.0 * cbrt(safeGain)).coerceIn(0.0, LIBMPV_MAX_VOLUME_PERCENT.toDouble())
 }
 
 private tailrec fun Context.findActivity(): Activity? =
@@ -2105,7 +2110,7 @@ private class NuvioLibmpvView(
         mpv.setOptionString("tls-ca-file", "${context.filesDir.path}/cacert.pem")
         mpv.setOptionString("demuxer-max-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-bytes")
         mpv.setOptionString("demuxer-max-back-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-back-bytes")
-        // Room above 100% for the player's amplification (+10 dB is about 316%).
+        // Headroom above 100% for amplification on mpv's cubic volume scale (+10 dB is ~147%).
         mpv.setOptionString("volume-max", "$LIBMPV_MAX_VOLUME_PERCENT").logIfMpvError("volume-max")
         mpv.setOptionString("vd-lavc-film-grain", "cpu")
         mpv.setOptionString("sub-ass-override", "no")
@@ -2388,10 +2393,29 @@ private class NuvioLibmpvView(
         )
     }
 
+    @Volatile
+    private var appliedAudioAmplificationDb = AUDIO_AMPLIFICATION_MIN_DB
+    @Volatile
+    private var appliedVolumeBoostFraction = 1f
+
     fun setAudioAmplificationDb(db: Int) {
-        val clampedDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
+        appliedAudioAmplificationDb = db.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
+        applyEffectiveAudioGain()
+    }
+
+    fun setVolumeBoostFraction(fraction: Float) {
+        appliedVolumeBoostFraction = if (fraction.isFinite()) fraction.coerceIn(1f, MAX_VOLUME_BOOST_FRACTION) else 1f
+        applyEffectiveAudioGain()
+    }
+
+    private fun applyEffectiveAudioGain() {
+        val effectiveGain = combinedLinearGain(
+            gainDb = appliedAudioAmplificationDb,
+            linearBoost = appliedVolumeBoostFraction,
+        ).toDouble()
+        val mpvVolume = linearGainToMpvVolume(effectiveGain)
         executeMpv {
-            mpv.setPropertyDouble("volume", 100.0 * audioAmplificationGain(clampedDb))
+            mpv.setPropertyDouble("volume", mpvVolume)
         }
     }
 
@@ -2618,9 +2642,7 @@ private class NuvioLibmpvView(
             override val supportsAudioAmplification = true
 
             override fun setAudioAmplificationDb(db: Int) {
-                executeMpv {
-                    mpv.setPropertyDouble("volume", 100.0 * audioAmplificationGain(db))
-                }
+                this@NuvioLibmpvView.setAudioAmplificationDb(db)
             }
         }
 
@@ -3525,6 +3547,7 @@ private class SubtitleOffsetRenderersFactory(
     private val subtitleDelayUsProvider: () -> Long,
     private val audioDelayUsProvider: () -> Long,
     private val audioAmplificationDbProvider: () -> Int,
+    private val volumeBoostFractionProvider: () -> Float,
     private val nightModeProvider: () -> NightMode,
     private val audioDownmix: FfmpegAudioDownmix?,
     private val preferAppAudioDecoder: Boolean,
@@ -3546,7 +3569,7 @@ private class SubtitleOffsetRenderersFactory(
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioProcessors(
                 arrayOf(
-                    GainAudioProcessor(audioAmplificationDbProvider),
+                    GainAudioProcessor(audioAmplificationDbProvider, volumeBoostFractionProvider),
                     NightModeAudioProcessor(nightModeProvider),
                 ),
             )

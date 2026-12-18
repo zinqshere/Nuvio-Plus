@@ -1,8 +1,11 @@
 package com.nuvio.app.features.player
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import androidx.activity.ComponentActivity
@@ -24,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -144,7 +148,29 @@ internal actual fun rememberPlatformPlayerGestureController(): PlayerGestureCont
     }
 
     DisposableEffect(controller) {
+        val volumeReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action != VOLUME_CHANGED_ACTION) return
+                val streamType = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1)
+                if (streamType == AudioManager.STREAM_MUSIC) {
+                    controller.syncWithSystemVolume()
+                }
+            }
+        }
+        val registered = runCatching {
+            ContextCompat.registerReceiver(
+                activity,
+                volumeReceiver,
+                IntentFilter(VOLUME_CHANGED_ACTION),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            true
+        }.getOrDefault(false)
         onDispose {
+            if (registered) {
+                runCatching { activity.unregisterReceiver(volumeReceiver) }
+            }
+            AndroidPlayerVolumeBoost.reset()
             controller.restoreBrightness()
         }
     }
@@ -164,7 +190,7 @@ private fun Activity.shouldForceLandscapePlayer(): Boolean {
     return true
 }
 
-private class AndroidPlayerGestureController(
+internal class AndroidPlayerGestureController(
     private val activity: Activity,
     private val audioManager: AudioManager,
 ) : PlayerGestureController {
@@ -189,6 +215,21 @@ private class AndroidPlayerGestureController(
     }
 
     override fun currentVolume(): PlayerAudioLevel {
+        val maxVolume =
+            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val currentVolume =
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVolume)
+        val systemFraction = currentVolume.toFloat() / maxVolume.toFloat()
+
+        // If hardware volume was lowered below max, clear any stale software boost.
+        if (currentVolume < maxVolume) {
+            AndroidPlayerVolumeBoost.setFraction(systemFraction)
+            return PlayerAudioLevel(
+                fraction = systemFraction,
+                isMuted = currentVolume == 0,
+            )
+        }
+
         val boostedFraction = AndroidPlayerVolumeBoost.fraction
         if (boostedFraction > 1f) {
             return PlayerAudioLevel(
@@ -197,37 +238,45 @@ private class AndroidPlayerGestureController(
             )
         }
 
-        val maxVolume =
-            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val currentVolume =
-            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVolume)
-        val fraction = currentVolume.toFloat() / maxVolume.toFloat()
-
-        AndroidPlayerVolumeBoost.setFraction(fraction)
-
+        AndroidPlayerVolumeBoost.setFraction(systemFraction)
         return PlayerAudioLevel(
-            fraction = fraction,
-            isMuted = currentVolume == 0,
+            fraction = systemFraction,
+            isMuted = false,
         )
     }
 
     override fun setVolume(level: Float): PlayerAudioLevel {
-        val requestedFraction = level.coerceIn(0f, 2f)
+        if (!level.isFinite()) return currentVolume()
+        val requestedFraction = level.coerceIn(0f, MAX_VOLUME_BOOST_FRACTION)
         val maxVolume =
             audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val currentVolume =
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVolume)
         val targetSystemFraction = requestedFraction.coerceAtMost(1f)
         val targetVolume =
             (targetSystemFraction * maxVolume.toFloat())
                 .roundToInt()
                 .coerceIn(0, maxVolume)
 
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+        if (targetVolume != currentVolume) {
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+        }
         AndroidPlayerVolumeBoost.setFraction(requestedFraction)
 
         return PlayerAudioLevel(
             fraction = requestedFraction,
             isMuted = requestedFraction == 0f,
         )
+    }
+
+    fun syncWithSystemVolume() {
+        val maxVolume =
+            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val currentVolume =
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVolume)
+        if (currentVolume < maxVolume && AndroidPlayerVolumeBoost.fraction > 1f) {
+            AndroidPlayerVolumeBoost.setFraction(currentVolume.toFloat() / maxVolume.toFloat())
+        }
     }
 
     fun restoreBrightness() {
@@ -251,4 +300,9 @@ private class AndroidPlayerGestureController(
         }.getOrDefault(127)
             .coerceIn(0, 255)
             .toFloat() / 255f
+
+    private companion object {
+        const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+        const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+    }
 }
