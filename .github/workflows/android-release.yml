@@ -184,9 +184,10 @@ jobs:
           set -euo pipefail
           git diff --check
           PLAYER_ENGINE="composeApp/src/androidMain/kotlin/com/nuvio/app/features/player/PlayerEngine.android.kt"
-          grep -q "GainAudioProcessor(audioAmplificationDbProvider)" "${PLAYER_ENGINE}"
+          grep -q "GainAudioProcessor(audioAmplificationDbProvider, volumeBoostFractionProvider)" "${PLAYER_ENGINE}"
           grep -q "AndroidPlayerVolumeBoost.addListener" "${PLAYER_ENGINE}"
-          grep -q "setAudioAmplificationDb(volumeBoostToDb(fraction))" "${PLAYER_ENGINE}"
+          grep -q "view.setVolumeBoostFraction(fraction)" "${PLAYER_ENGINE}"
+          grep -q "linearGainToMpvVolume" "${PLAYER_ENGINE}"
           grep -q "override fun buildAudioSink" "${PLAYER_ENGINE}"
 
       - name: Set up Java
