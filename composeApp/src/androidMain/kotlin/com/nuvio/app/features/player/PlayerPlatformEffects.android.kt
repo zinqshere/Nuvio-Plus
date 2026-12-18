@@ -190,6 +190,9 @@ private fun Activity.shouldForceLandscapePlayer(): Boolean {
     return true
 }
 
+private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+
 internal class AndroidPlayerGestureController(
     private val activity: Activity,
     private val audioManager: AudioManager,
@@ -300,9 +303,4 @@ internal class AndroidPlayerGestureController(
         }.getOrDefault(127)
             .coerceIn(0, 255)
             .toFloat() / 255f
-
-    private companion object {
-        const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
-        const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
-    }
 }
