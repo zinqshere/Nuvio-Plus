@@ -6,6 +6,8 @@ package com.nuvio.app.features.player
  * 0f..1f is handled by Android's STREAM_MUSIC volume. Values above 1f keep
  * the system stream at its maximum and enable additional player-side gain.
  */
+internal const val MAX_VOLUME_BOOST_FRACTION = 2f
+
 internal object AndroidPlayerVolumeBoost {
     @Volatile
     var fraction: Float = 1f
@@ -15,7 +17,16 @@ internal object AndroidPlayerVolumeBoost {
 
     @Synchronized
     fun setFraction(value: Float) {
-        fraction = value.coerceIn(0f, 2f)
+        val next = if (value.isFinite()) value.coerceIn(0f, MAX_VOLUME_BOOST_FRACTION) else 1f
+        if (next == fraction) return
+        fraction = next
+        listeners.toList().forEach { it(fraction) }
+    }
+
+    @Synchronized
+    fun reset() {
+        if (fraction == 1f) return
+        fraction = 1f
         listeners.toList().forEach { it(fraction) }
     }
 

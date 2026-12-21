@@ -107,10 +107,13 @@ private fun PlayerGestureFeedback(
                     )
                     // Brightness remains 0–100%; volume may extend to 200% for the player-side gain.
                     val rawLevel = feedback.level ?: 0f
-                    val level = rawLevel.coerceIn(0f, if (isBrightness) 1f else 2f)
+                    val maxLevel = if (isBrightness) 1f else 2f
+                    val level = rawLevel.coerceIn(0f, maxLevel)
                     val barLevel = level.coerceIn(0f, 1f)
+                    val boostLevel = if (isBrightness) 0f else (level - 1f).coerceIn(0f, 1f)
                     val trackHeight = minOf(maxHeight / 4, 104.dp)
                     val animatedLevel by animateFloatAsState(barLevel, tween(80), label = "playerGestureLevel")
+                    val animatedBoostLevel by animateFloatAsState(boostLevel, tween(80), label = "playerGestureBoostLevel")
                     val percent = (level * 100f).roundToInt()
                     Column(
                         modifier = Modifier
@@ -122,7 +125,7 @@ private fun PlayerGestureFeedback(
                         // Keep the percentage readable without moving the centered bar.
                         Text(
                             text = percent.toString(),
-                            color = Color.White,
+                            color = if (boostLevel > 0f) Color(0xFFFFB74D) else Color.White,
                             style = MaterialTheme.nuvioTypeScale.bodySm.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 8f),
@@ -136,7 +139,7 @@ private fun PlayerGestureFeedback(
                             modifier = Modifier
                                 .semantics {
                                     contentDescription = description
-                                    progressBarRangeInfo = ProgressBarRangeInfo(barLevel, 0f..1f)
+                                    progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..maxLevel)
                                 }
                                 .width(6.dp)
                                 .height(trackHeight)
@@ -150,6 +153,15 @@ private fun PlayerGestureFeedback(
                                     .fillMaxHeight(animatedLevel)
                                     .background(MaterialTheme.themePalette.accentBrush()),
                             )
+                            if (animatedBoostLevel > 0f) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(animatedBoostLevel)
+                                        .background(Color(0xFFFFB74D)),
+                                )
+                            }
                         }
                     }
                 }
