@@ -130,7 +130,7 @@ internal fun PlaybackAudioSettings(
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
                         title = "Night mode quick toggle",
-                        description = "Show a quick Night Mode / Dialogue Boost button in the player HUD.",
+                        description = "Show the Night Mode / Dialogue Boost selector in the player's Audio modal.",
                         checked = plusSettings.showNightModeQuickToggle,
                         enabled = !settings.externalPlayerEnabled &&
                             settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv,
