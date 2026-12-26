@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.AudioLanguageOption
@@ -30,11 +31,16 @@ internal fun PlaybackAudioSettings(
     isTablet: Boolean,
     settings: PlayerSettingsUiState,
 ) {
+    val plusSettings by remember {
+        NuvioPlusSettingsRepository.ensureLoaded()
+        NuvioPlusSettingsRepository.state
+    }.collectAsStateWithLifecycle()
     var showPreferredAudioDialog by remember { mutableStateOf(false) }
     var showSecondaryAudioDialog by remember { mutableStateOf(false) }
     var showIosAudioOutputDialog by remember { mutableStateOf(false) }
     var showDownmixChannelsDialog by remember { mutableStateOf(false) }
     var showNightModeDialog by remember { mutableStateOf(false) }
+    var showVolumeBoostLimitDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 12.dp)) {
         SettingsSection(
             title = stringResource(Res.string.settings_playback_page_audio),
@@ -87,6 +93,49 @@ internal fun PlaybackAudioSettings(
                         enabled = !settings.externalPlayerEnabled,
                         isTablet = isTablet,
                         onCheckedChange = PlayerSettingsRepository::setRememberAudioDelayPerDevice,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = "Volume boost limit",
+                        description = "Maximum volume allowed when dragging the volume gesture above 100%.",
+                        enabled = !settings.externalPlayerEnabled,
+                        isTablet = isTablet,
+                        trailingContent = {
+                            Text(
+                                text = "${plusSettings.maxVolumeBoostPercent}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.nuvio.colors.textSecondary,
+                            )
+                        },
+                        onClick = { showVolumeBoostLimitDialog = true },
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Haptic tick at 100% volume",
+                        description = "Play a subtle vibration when crossing between hardware volume and software boost.",
+                        checked = plusSettings.volumeHapticAt100,
+                        enabled = !settings.externalPlayerEnabled && plusSettings.maxVolumeBoostPercent > 100,
+                        isTablet = isTablet,
+                        onCheckedChange = NuvioPlusSettingsRepository::setVolumeHapticAt100,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Passthrough boost hint",
+                        description = "Show a brief hint when boosting volume above 100% on encoded passthrough audio.",
+                        checked = plusSettings.passthroughBoostHintEnabled,
+                        enabled = !settings.externalPlayerEnabled && plusSettings.maxVolumeBoostPercent > 100,
+                        isTablet = isTablet,
+                        onCheckedChange = NuvioPlusSettingsRepository::setPassthroughBoostHintEnabled,
+                    )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = "Night mode quick toggle",
+                        description = "Show a quick Night Mode / Dialogue Boost button in the player HUD.",
+                        checked = plusSettings.showNightModeQuickToggle,
+                        enabled = !settings.externalPlayerEnabled &&
+                            settings.androidPlaybackEngine != AndroidPlaybackEngine.Libmpv,
+                        isTablet = isTablet,
+                        onCheckedChange = NuvioPlusSettingsRepository::setShowNightModeQuickToggle,
                     )
                 }
             }
@@ -243,6 +292,27 @@ internal fun PlaybackAudioSettings(
                 showIosAudioOutputDialog = false
             },
             onDismiss = { showIosAudioOutputDialog = false },
+        )
+    }
+
+    if (showVolumeBoostLimitDialog) {
+        SettingsChoiceDialog(
+            title = "Volume boost limit",
+            options = NuvioPlusSettingsRepository.allowedVolumeBoostPercents,
+            selected = plusSettings.maxVolumeBoostPercent,
+            label = { "$it%" },
+            description = { percent ->
+                when (percent) {
+                    100 -> "Disable software volume boost above system maximum."
+                    150 -> "Allow boosting up to 150% (1.5x linear gain)."
+                    else -> "Allow boosting up to 200% (2.0x linear gain)."
+                }
+            },
+            onSelect = { percent ->
+                NuvioPlusSettingsRepository.setMaxVolumeBoostPercent(percent)
+                showVolumeBoostLimitDialog = false
+            },
+            onDismiss = { showVolumeBoostLimitDialog = false },
         )
     }
 }

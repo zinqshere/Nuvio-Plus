@@ -43,6 +43,7 @@ jobs:
           grep -q "view.setVolumeBoostFraction(fraction)" "${PLAYER_ENGINE}"
           grep -q "linearGainToMpvVolume" "${PLAYER_ENGINE}"
           grep -q "override fun buildAudioSink" "${PLAYER_ENGINE}"
+          grep -q 'applicationId = "com.nuvioplus.app"' "androidApp/build.gradle.kts"
 
       - name: Set up Java
         uses: actions/setup-java@v5

@@ -1604,7 +1604,12 @@ internal fun MainAppContent(
                             if (selectedTab != AppScreenTab.Home) {
                                 activateTab(AppScreenTab.Home)
                             } else {
-                                showExitConfirmation = !showExitConfirmation
+                                com.nuvio.app.features.settings.NuvioPlusSettingsRepository.ensureLoaded()
+                                if (com.nuvio.app.features.settings.NuvioPlusSettingsRepository.state.value.instantAppExit) {
+                                    platformExitApp()
+                                } else {
+                                    showExitConfirmation = !showExitConfirmation
+                                }
                             }
                         },
                         onTabSelected = ::handleRootTabClick,

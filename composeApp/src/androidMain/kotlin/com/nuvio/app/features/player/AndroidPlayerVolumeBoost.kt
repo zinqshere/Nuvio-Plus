@@ -13,6 +13,9 @@ internal object AndroidPlayerVolumeBoost {
     var fraction: Float = 1f
         private set
 
+    @Volatile
+    var isPassthroughAudioActive: Boolean = false
+
     private val listeners = LinkedHashSet<(Float) -> Unit>()
 
     @Synchronized

@@ -47,8 +47,15 @@ internal class GainAudioProcessor(
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         return when (inputAudioFormat.encoding) {
             C.ENCODING_PCM_16BIT,
-            C.ENCODING_PCM_FLOAT -> inputAudioFormat
-            else -> AudioProcessor.AudioFormat.NOT_SET
+            C.ENCODING_PCM_FLOAT -> {
+                AndroidPlayerVolumeBoost.isPassthroughAudioActive = false
+                inputAudioFormat
+            }
+            else -> {
+                AndroidPlayerVolumeBoost.isPassthroughAudioActive =
+                    inputAudioFormat.encoding != androidx.media3.common.Format.NO_VALUE
+                AudioProcessor.AudioFormat.NOT_SET
+            }
         }
     }
 
