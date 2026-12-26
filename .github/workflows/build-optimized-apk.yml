@@ -188,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          apks=(androidApp/build/outputs/apk/full/release/*.apk)
+          apks=(androidApp/build/outputs/apk/full/release/*arm64-v8a*.apk)
           if (( ${#apks[@]} == 0 )); then
             echo "No optimized release APKs were produced." >&2
             exit 1
@@ -200,6 +200,6 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: nuvio-optimized-release-apks
-          path: androidApp/build/outputs/apk/full/release/*.apk
+          path: androidApp/build/outputs/apk/full/release/*arm64-v8a*.apk
           if-no-files-found: error
           retention-days: 14

@@ -15,9 +15,10 @@ Nuvio Plus is a customized build of **Nuvio** focused on a richer playback exper
 - **Configurable Boost Limit** — Choose your maximum gesture volume ceiling (`100%`, `150%`, or `200%`) in **Playback → Audio**.
 - **Haptic Tick at 100%** — Subtle vibration detent when crossing between hardware volume and software boost.
 - **Passthrough Boost Hint** — Brief, debounced hint when dragging above 100% on encoded passthrough tracks (AC3/EAC3/etc.) where PCM gain is bypassed.
-- **Night Mode Quick Toggle** — Toggle the player HUD's Night Mode / Dialogue Boost button on or off in **Playback → Audio**.
+- **Night Mode Quick Toggle** — Toggle the Night Mode / Dialogue Boost selector in the player's Audio modal on or off in **Playback → Audio**.
 
 ### ▶️ Playback & Interface
+- **Swipe Haptic Feedback** — Subtle vibration tick on each hardware volume step, 5% boost step above 100%, and 5% brightness step during player swipe gestures.
 - **Smart Rewind on Resume** — Automatically rewind `2s`, `3s`, or `5s` when resuming after being paused for more than 30 seconds (**Playback → Interface**).
 - **Playback Stats Overlay** — Option to show stream info and codec statistics automatically when playback opens (**Playback → Interface**).
 - **SDH Subtitle Filtering** — Improved filtering of SDH subtitles, aligned with MPV behavior.
@@ -33,6 +34,7 @@ Nuvio Plus is a customized build of **Nuvio** focused on a richer playback exper
 
 ### 🛡️ Identity & Reliability
 - **Nuvio Plus Identity** — Dedicated Android package ID: `com.nuvioplus.app`.
+- **ARM64-Only CI Builds** — Both Android GitHub Actions workflows build and upload only `arm64-v8a` APKs (`-Pnuvio.abis=arm64-v8a`) for faster builds.
 - **CI Regression Guards** — GitHub Actions workflows validate the PCM volume-gain pipeline and `com.nuvioplus.app` package ID on builds.
 - **Isolated Plus Settings** — Nuvio Plus preferences live in their own `NuvioPlusSettingsRepository` / `SharedPreferences` storage for cleaner upstream merges.
 

@@ -28,6 +28,7 @@ internal object AndroidPlayerVolumeBoost {
 
     @Synchronized
     fun reset() {
+        isPassthroughAudioActive = false
         if (fraction == 1f) return
         fraction = 1f
         listeners.toList().forEach { it(fraction) }

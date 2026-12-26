@@ -67,13 +67,7 @@ internal fun MainTabsDestination(
 ) {
     PlatformBackHandler(
         enabled = true,
-        onBack = {
-            if (rootRouteActive && selectedTab == AppScreenTab.Home) {
-                platformExitApp()
-            } else {
-                onBack()
-            }
-        },
+        onBack = onBack,
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

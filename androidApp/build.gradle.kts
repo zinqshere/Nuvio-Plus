@@ -124,11 +124,19 @@ android {
         noCompress += "cvr"
     }
 
+    val abiSplits = providers.gradleProperty("nuvio.abis")
+        .orNull
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.takeIf { it.isNotEmpty() }
+        ?: listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+
     splits {
         abi {
             isEnable = buildsReleaseApks
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(*abiSplits.toTypedArray())
             isUniversalApk = false
         }
     }
