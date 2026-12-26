@@ -206,16 +206,25 @@ internal class AndroidPlayerGestureController(
     private val originalBrightness = activity.window.attributes.screenBrightness
     private var brightnessRestored = false
 
+    private var lastBrightnessHapticStep = -1
+
+    private fun performStrongHapticTick() {
+        activity.window.decorView.performHapticFeedback(
+            HapticFeedbackConstants.LONG_PRESS,
+            HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
+        )
+    }
+
     override fun currentBrightness(): Float {
         val windowValue = activity.window.attributes.screenBrightness
-        return if (windowValue in 0f..1f) {
+        val value = if (windowValue in 0f..1f) {
             windowValue.coerceIn(0f, 1f)
         } else {
             readSystemBrightness()
         }
+        lastBrightnessHapticStep = (value * BRIGHTNESS_HAPTIC_STEPS).roundToInt()
+        return value
     }
-
-    private var lastBrightnessHapticStep = -1
 
     override fun setBrightness(level: Float): Float {
         val target = level.coerceIn(0f, 1f)
@@ -224,7 +233,7 @@ internal class AndroidPlayerGestureController(
         activity.window.attributes = attributes
         val step = (target * BRIGHTNESS_HAPTIC_STEPS).roundToInt()
         if (lastBrightnessHapticStep != -1 && step != lastBrightnessHapticStep) {
-            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            performStrongHapticTick()
         }
         lastBrightnessHapticStep = step
         return target
@@ -284,7 +293,7 @@ internal class AndroidPlayerGestureController(
         var didHaptic = false
         if (targetVolume != currentVolume) {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
-            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            performStrongHapticTick()
             didHaptic = true
         }
         AndroidPlayerVolumeBoost.setFraction(requestedFraction)
@@ -295,7 +304,7 @@ internal class AndroidPlayerGestureController(
             -1
         }
         if (!didHaptic && boostStep != -1 && lastBoostHapticStep != -1 && boostStep != lastBoostHapticStep) {
-            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            performStrongHapticTick()
             didHaptic = true
         }
         lastBoostHapticStep = boostStep
@@ -304,7 +313,7 @@ internal class AndroidPlayerGestureController(
             val crossedUp = previousFraction <= 1f && requestedFraction > 1f
             val crossedDown = previousFraction > 1f && requestedFraction <= 1f
             if (crossedUp || crossedDown) {
-                activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                performStrongHapticTick()
             }
         }
 
