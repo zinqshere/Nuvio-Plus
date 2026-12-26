@@ -273,9 +273,28 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
                         if (snapshot.isPlaying && !snapshot.isLoading) UsenetPlayback.onFirstFrame(activeSourceUrl)
+                        if (wasPlayingSnapshot && !snapshot.isPlaying && !snapshot.isEnded) {
+                            lastPausedAtEpochMs = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                        } else if (!wasPlayingSnapshot && snapshot.isPlaying && !snapshot.isLoading && lastPausedAtEpochMs > 0L) {
+                            val pausedDurationMs = kotlin.time.Clock.System.now().toEpochMilliseconds() - lastPausedAtEpochMs
+                            lastPausedAtEpochMs = 0L
+                            val plusSettings = com.nuvio.app.features.settings.NuvioPlusSettingsRepository.run {
+                                ensureLoaded()
+                                state.value
+                            }
+                            if (plusSettings.smartRewindOnResume && pausedDurationMs > 30_000L) {
+                                val rewindMs = plusSettings.smartRewindSeconds * 1000L
+                                val targetMs = (snapshot.positionMs - rewindMs).coerceAtLeast(0L)
+                                if (targetMs < snapshot.positionMs) {
+                                    playerController?.seekTo(targetMs)
+                                }
+                            }
+                        }
+                        wasPlayingSnapshot = snapshot.isPlaying
                         if (snapshot.isEnded) {
                             shouldPlay = false
                             controlsVisible = !playerControlsLocked
+                            lastPausedAtEpochMs = 0L
                         }
                     },
                     onError = { message ->
@@ -706,7 +725,11 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         showCenterMix = centerMixAvailable,
         centerMixLevelDb = centerMixLevelDb,
         onCenterMixLevelChanged = { db -> setCenterMixLevel(db) },
-        showNightMode = playerController?.supportsNightMode == true,
+        showNightMode = playerController?.supportsNightMode == true &&
+            com.nuvio.app.features.settings.NuvioPlusSettingsRepository.run {
+                ensureLoaded()
+                state.value.showNightModeQuickToggle
+            },
         nightMode = playerSettingsUiState.nightMode,
         onNightModeChanged = { mode -> setNightMode(mode) },
         showSubtitleModal = showSubtitleModal,
