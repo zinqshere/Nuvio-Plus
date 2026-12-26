@@ -196,6 +196,8 @@ private fun Activity.shouldForceLandscapePlayer(): Boolean {
 
 private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
 private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+private const val BRIGHTNESS_HAPTIC_STEPS = 20
+private const val VOLUME_BOOST_HAPTIC_STEPS = 20
 
 internal class AndroidPlayerGestureController(
     private val activity: Activity,
@@ -213,11 +215,18 @@ internal class AndroidPlayerGestureController(
         }
     }
 
+    private var lastBrightnessHapticStep = -1
+
     override fun setBrightness(level: Float): Float {
         val target = level.coerceIn(0f, 1f)
         val attributes = activity.window.attributes
         attributes.screenBrightness = target
         activity.window.attributes = attributes
+        val step = (target * BRIGHTNESS_HAPTIC_STEPS).roundToInt()
+        if (lastBrightnessHapticStep != -1 && step != lastBrightnessHapticStep) {
+            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        lastBrightnessHapticStep = step
         return target
     }
 
@@ -253,6 +262,7 @@ internal class AndroidPlayerGestureController(
     }
 
     private var lastPassthroughHintMs = 0L
+    private var lastBoostHapticStep = -1
 
     override fun setVolume(level: Float): PlayerAudioLevel {
         if (!level.isFinite()) return currentVolume()
@@ -271,12 +281,26 @@ internal class AndroidPlayerGestureController(
                 .roundToInt()
                 .coerceIn(0, maxVolume)
 
+        var didHaptic = false
         if (targetVolume != currentVolume) {
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            didHaptic = true
         }
         AndroidPlayerVolumeBoost.setFraction(requestedFraction)
 
-        if (plusSettings.volumeHapticAt100 && maxAllowedFraction > 1f) {
+        val boostStep = if (requestedFraction > 1f) {
+            (requestedFraction * VOLUME_BOOST_HAPTIC_STEPS).roundToInt()
+        } else {
+            -1
+        }
+        if (!didHaptic && boostStep != -1 && lastBoostHapticStep != -1 && boostStep != lastBoostHapticStep) {
+            activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            didHaptic = true
+        }
+        lastBoostHapticStep = boostStep
+
+        if (!didHaptic && plusSettings.volumeHapticAt100 && maxAllowedFraction > 1f) {
             val crossedUp = previousFraction <= 1f && requestedFraction > 1f
             val crossedDown = previousFraction > 1f && requestedFraction <= 1f
             if (crossedUp || crossedDown) {
