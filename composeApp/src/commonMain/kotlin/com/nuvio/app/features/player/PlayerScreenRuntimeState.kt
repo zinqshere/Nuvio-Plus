@@ -272,7 +272,14 @@ internal class PlayerScreenRuntime(
     var showAudioModal by mutableStateOf(false)
     var showSubtitleModal by mutableStateOf(false)
     var showVideoSettingsModal by mutableStateOf(false)
-    var showStreamInfo by mutableStateOf(false)
+    var showStreamInfo by mutableStateOf(
+        com.nuvio.app.features.settings.NuvioPlusSettingsRepository.run {
+            ensureLoaded()
+            state.value.showPlaybackStatsOverlay
+        },
+    )
+    var lastPausedAtEpochMs: Long = 0L
+    var wasPlayingSnapshot: Boolean = false
     var showPartyPanel by mutableStateOf(false)
     var showPartyChat by mutableStateOf(false)
     val isPanelOpen: Boolean

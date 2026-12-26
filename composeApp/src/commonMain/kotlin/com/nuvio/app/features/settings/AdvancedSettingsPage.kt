@@ -70,6 +70,18 @@ internal fun LazyListScope.advancedSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = ProfileRepository::setRememberLastProfileEnabled,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                val plusSettings by remember {
+                    NuvioPlusSettingsRepository.ensureLoaded()
+                    NuvioPlusSettingsRepository.state
+                }.collectAsStateWithLifecycle()
+                SettingsSwitchRow(
+                    title = "Instant app exit",
+                    description = "Exit immediately when pressing Back on Home without a confirmation dialog.",
+                    checked = plusSettings.instantAppExit,
+                    isTablet = isTablet,
+                    onCheckedChange = NuvioPlusSettingsRepository::setInstantAppExit,
+                )
             }
         }
     }

@@ -1,51 +1,74 @@
 # 🎬 Nuvio Plus
 
-> A clean, fast and open-source media hub for Android.
+> A clean, fast, and open-source media hub for Android — enhanced for power users.
 
-Nuvio Plus is a customized Nuvio build focused on a better playback experience, improved performance and useful power-user features — while keeping the core Nuvio experience intact.
+Nuvio Plus is a customized build of **Nuvio** focused on a richer playback experience, smarter audio controls, better performance, and reliable upstream tracking — while keeping the core Nuvio experience intact.
 
-## ✨ Features
+---
 
-- 🎬 **Movies & TV Shows** — Browse and discover your library.
-- 🔎 **Search** — Quickly find movies, shows and episodes.
-- 📚 **Library** — Keep your content organized in one place.
-- ▶️ **Media Playback** — Smooth playback with source, audio and subtitle controls.
-- 🔌 **Addon Support** — Use the Nuvio/Stremio addon ecosystem for catalogs and streams.
-- 📝 **Subtitle Support** — Select and manage subtitle tracks.
-- 🔇 **SDH Filtering** — Improved filtering of SDH subtitles, aligned with MPV behavior.
-- 💾 **Downloads** — Save supported media for offline playback.
-- 🔄 **Watch Progress** — Keep your playback position and continue watching.
-- ⭐ **Metadata & Artwork** — Posters, ratings and media information.
-- ☁️ **Sync** — Keep supported library and watch-progress data synchronized.
+## ✨ Nuvio Plus Enhancements
 
-## 🚀 Nuvio Plus Enhancements
+### 🔊 Audio & Volume Boost
+- **200% Volume Boost** — Push player volume beyond Android's 100% system maximum via gesture controls.
+- **PCM Audio Gain Pipeline** — Applied directly in the Media3 audio pipeline (`GainAudioProcessor`) with smooth 5 ms ramping and `PeakLimiter` clipping protection, plus matching cubic curve conversion for MPV.
+- **Extended Volume Feedback** — On-screen volume HUD accurately displays levels above 100%.
+- **Configurable Boost Limit** — Choose your maximum gesture volume ceiling (`100%`, `150%`, or `200%`) in **Playback → Audio**.
+- **Haptic Tick at 100%** — Subtle vibration detent when crossing between hardware volume and software boost.
+- **Passthrough Boost Hint** — Brief, debounced hint when dragging above 100% on encoded passthrough tracks (AC3/EAC3/etc.) where PCM gain is bypassed.
+- **Night Mode Quick Toggle** — Toggle the player HUD's Night Mode / Dialogue Boost button on or off in **Playback → Audio**.
 
-- 🔊 **200% Volume Boost** — Push player volume beyond the normal 100% limit.
-- 🎚️ **Extended Volume Controls** — Volume feedback supports levels above 100%.
-- 🔊 **PCM Audio Gain** — Volume boost is applied directly in the Media3 audio pipeline.
-- ⚡ **Faster UI** — Reduced unnecessary poster-grid recomposition.
-- 🖼️ **Optimized Rendering** — Cached card drawing resources for smoother browsing.
-- 🚪 **Instant App Exit** — Removes the exit confirmation dialog from the root Home screen.
-- 📱 **Native Android Exit Animation** — Uses Android's normal Activity finishing behavior for a smoother closing animation.
-- 📦 **Nuvio Plus Identity** — Android package ID: `com.nuvioplus.app`.
+### ▶️ Playback & Interface
+- **Smart Rewind on Resume** — Automatically rewind `2s`, `3s`, or `5s` when resuming after being paused for more than 30 seconds (**Playback → Interface**).
+- **Playback Stats Overlay** — Option to show stream info and codec statistics automatically when playback opens (**Playback → Interface**).
+- **SDH Subtitle Filtering** — Improved filtering of SDH subtitles, aligned with MPV behavior.
+
+### 🔄 Integrations & Notifications
+- **Trakt PKCE Auth** — Supports PKCE client-id authentication with CI-injected `TRAKT_CLIENT_ID`.
+- **Episode Release Notifications** — Background WorkManager worker for episode release notifications on Android.
+
+### ⚡ Performance & UX
+- **Faster UI & Optimized Rendering** — Reduced unnecessary poster-grid recomposition and cached card drawing resources for smoother browsing.
+- **Instant App Exit Toggle** — Choose between exiting immediately on Home Back or showing a confirmation dialog (**Advanced → Startup**).
+- **Native Android Exit Animation** — Uses Android's standard Activity finishing behavior for a smoother closing animation.
+
+### 🛡️ Identity & Reliability
+- **Nuvio Plus Identity** — Dedicated Android package ID: `com.nuvioplus.app`.
+- **CI Regression Guards** — GitHub Actions workflows validate the PCM volume-gain pipeline and `com.nuvioplus.app` package ID on builds.
+- **Isolated Plus Settings** — Nuvio Plus preferences live in their own `NuvioPlusSettingsRepository` / `SharedPreferences` storage for cleaner upstream merges.
+
+---
+
+## 📚 Core Nuvio Features
+
+- **Movies & TV Shows** — Browse, discover, and explore metadata, posters, and ratings.
+- **Search & Library** — Quickly search movies, shows, and episodes, and organize your personal library.
+- **Addon Ecosystem** — Supports Nuvio/Stremio addons for catalogs and streams.
+- **Subtitle & Audio Management** — Track selection, external subtitles, audio delay, and night mode processing.
+- **Offline Downloads** — Save supported media for offline playback.
+- **Watch Progress & Sync** — Keep playback position, Continue Watching, and supported library data synced.
+
+---
 
 ## 🛠️ Built With
 
-- Kotlin Multiplatform
-- Compose Multiplatform
-- AndroidX Media3
-- Android
+- **Kotlin Multiplatform**
+- **Compose Multiplatform**
+- **AndroidX Media3** & **libmpv**
+- **Android WorkManager**
 
 ## 📱 Android
 
-**App name:** Nuvio Plus  
-**Package ID:** `com.nuvioplus.app`
+- **App name:** Nuvio Plus
+- **Package ID:** `com.nuvioplus.app`
+- **Branch:** `plus`
 
-Builds are produced through the project's GitHub Actions workflow.
+Builds are produced through GitHub Actions (`build-optimized-apk.yml` and `android-release.yml`).
+
+---
 
 ## ⚖️ Disclaimer
 
-Nuvio Plus is a client-side media application. It does not host, store or distribute media content. Users are responsible for the sources, addons and content they choose to access and should only access content they are authorized to use.
+Nuvio Plus is a client-side media application. It does not host, store, or distribute media content. Users are responsible for the sources, addons, and content they choose to access and should only access content they are authorized to use.
 
 ## 📄 License
 

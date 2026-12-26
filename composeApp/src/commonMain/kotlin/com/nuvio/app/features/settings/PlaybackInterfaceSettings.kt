@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.formatPlaybackSpeedLabel
 import nuvio.composeapp.generated.resources.*
@@ -26,7 +27,12 @@ internal fun PlaybackInterfaceSettings(
     isTablet: Boolean,
     settings: PlayerSettingsUiState,
 ) {
+    val plusSettings by remember {
+        NuvioPlusSettingsRepository.ensureLoaded()
+        NuvioPlusSettingsRepository.state
+    }.collectAsStateWithLifecycle()
     var showHoldToSpeedValueDialog by remember { mutableStateOf(false) }
+    var showSmartRewindSecondsDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(if (isTablet) 18.dp else 12.dp)) {
         SettingsSection(
             title = stringResource(Res.string.settings_playback_page_interface),
@@ -127,6 +133,33 @@ internal fun PlaybackInterfaceSettings(
                     isTablet = isTablet,
                     onCheckedChange = PlayerSettingsRepository::setChapterTitleEnabled,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = "Smart rewind on resume",
+                    description = "Automatically rewind a few seconds when resuming after being paused for over 30 seconds.",
+                    checked = plusSettings.smartRewindOnResume,
+                    enabled = !settings.externalPlayerEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = NuvioPlusSettingsRepository::setSmartRewindOnResume,
+                )
+                if (plusSettings.smartRewindOnResume && !settings.externalPlayerEnabled) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = "Smart rewind duration",
+                        description = "${plusSettings.smartRewindSeconds} seconds",
+                        isTablet = isTablet,
+                        onClick = { showSmartRewindSecondsDialog = true },
+                    )
+                }
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = "Playback stats overlay",
+                    description = "Show stream info and codec statistics automatically when playback opens.",
+                    checked = plusSettings.showPlaybackStatsOverlay,
+                    enabled = !settings.externalPlayerEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = NuvioPlusSettingsRepository::setShowPlaybackStatsOverlay,
+                )
             }
         }
     }
@@ -139,6 +172,21 @@ internal fun PlaybackInterfaceSettings(
                 showHoldToSpeedValueDialog = false
             },
             onDismiss = { showHoldToSpeedValueDialog = false },
+        )
+    }
+
+    if (showSmartRewindSecondsDialog) {
+        SettingsChoiceDialog(
+            title = "Smart rewind duration",
+            options = NuvioPlusSettingsRepository.allowedSmartRewindSeconds,
+            selected = plusSettings.smartRewindSeconds,
+            label = { "${it}s" },
+            description = { "Rewind $it seconds on resume after a long pause." },
+            onSelect = { seconds ->
+                NuvioPlusSettingsRepository.setSmartRewindSeconds(seconds)
+                showSmartRewindSecondsDialog = false
+            },
+            onDismiss = { showSmartRewindSecondsDialog = false },
         )
     }
 }

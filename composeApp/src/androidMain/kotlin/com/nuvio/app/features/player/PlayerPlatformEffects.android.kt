@@ -10,9 +10,13 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import androidx.activity.ComponentActivity
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.widget.Toast
+import com.nuvio.app.features.settings.NuvioPlusSettingsRepository
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -248,9 +252,15 @@ internal class AndroidPlayerGestureController(
         )
     }
 
+    private var lastPassthroughHintMs = 0L
+
     override fun setVolume(level: Float): PlayerAudioLevel {
         if (!level.isFinite()) return currentVolume()
-        val requestedFraction = level.coerceIn(0f, MAX_VOLUME_BOOST_FRACTION)
+        NuvioPlusSettingsRepository.ensureLoaded()
+        val plusSettings = NuvioPlusSettingsRepository.state.value
+        val previousFraction = AndroidPlayerVolumeBoost.fraction
+        val maxAllowedFraction = plusSettings.maxVolumeBoostFraction
+        val requestedFraction = level.coerceIn(0f, maxAllowedFraction)
         val maxVolume =
             audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val currentVolume =
@@ -265,6 +275,30 @@ internal class AndroidPlayerGestureController(
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
         }
         AndroidPlayerVolumeBoost.setFraction(requestedFraction)
+
+        if (plusSettings.volumeHapticAt100 && maxAllowedFraction > 1f) {
+            val crossedUp = previousFraction <= 1f && requestedFraction > 1f
+            val crossedDown = previousFraction > 1f && requestedFraction <= 1f
+            if (crossedUp || crossedDown) {
+                activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+
+        if (
+            plusSettings.passthroughBoostHintEnabled &&
+            requestedFraction > 1f &&
+            AndroidPlayerVolumeBoost.isPassthroughAudioActive
+        ) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastPassthroughHintMs > 4000L) {
+                lastPassthroughHintMs = now
+                Toast.makeText(
+                    activity,
+                    "Boost unavailable for passthrough audio",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
 
         return PlayerAudioLevel(
             fraction = requestedFraction,
